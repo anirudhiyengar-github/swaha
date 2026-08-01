@@ -31,9 +31,29 @@
   }
   ::selection{background:var(--flame);color:var(--void);}
 
+  /* ---------- global scrolling photo collage (fixed, crossfades as you scroll) ---------- */
+  .bg-collage{
+    position:fixed; inset:0; z-index:0; overflow:hidden;
+    background: var(--void);
+  }
+  .bg-collage img{
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; object-position:center 20%;
+    opacity:0; transition: opacity 1.4s ease;
+    will-change:opacity;
+  }
+  .bg-collage img.layer-active{ opacity:1; }
+  .bg-scrim{
+    position:fixed; inset:0; z-index:1; pointer-events:none;
+    background:
+      radial-gradient(ellipse 90% 60% at 50% 0%, rgba(5,2,15,0.25), rgba(5,2,15,0.72) 55%, rgba(5,2,15,0.93) 100%),
+      rgba(5,2,15,0.35);
+  }
+
   /* ---------- starfield ---------- */
   .starfield{
-    position:fixed; inset:0; z-index:0; pointer-events:none;
+    position:fixed; inset:0; z-index:2; pointer-events:none;
+    mix-blend-mode: screen;
     background-image:
       radial-gradient(1.5px 1.5px at 20% 30%, rgba(236,232,255,0.9), transparent),
       radial-gradient(1px 1px at 70% 15%, rgba(236,232,255,0.7), transparent),
@@ -84,7 +104,7 @@
     box-shadow:0 0 18px rgba(91,227,214,0.5);
   }
 
-  section.page{ display:none; min-height:100vh; padding-top:78px; position:relative; z-index:1; }
+  section.page{ display:none; min-height:100vh; padding-top:78px; position:relative; z-index:3; }
   section.page.active{ display:block; animation: fadein .5s ease; }
   @keyframes fadein{ from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
 
@@ -101,17 +121,9 @@
     padding: 40px 20px 100px;
   }
   .hero{ align-items:center; justify-content:flex-end; padding-bottom:9vh; }
-  .hero-photo{
-    position:absolute; inset:0;
-    background-image:url('assets/cosmic-shiva-hero.jpg');
-    background-size:cover;
-    background-position:center 15%;
-  }
-  .hero-scrim{
-    position:absolute; inset:0;
-    background:
-      linear-gradient(180deg, rgba(5,2,15,0.15) 0%, rgba(5,2,15,0.35) 42%, rgba(5,2,15,0.94) 86%, var(--void) 100%),
-      radial-gradient(ellipse 70% 50% at 50% 100%, rgba(74,92,255,0.22), transparent 65%);
+  .hero::after{
+    content:""; position:absolute; inset:0; z-index:0;
+    background: linear-gradient(180deg, transparent 40%, rgba(5,2,15,0.75) 100%);
   }
 
   .hero-content{ position:relative; z-index:5; }
@@ -165,8 +177,10 @@
 
   .service-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:22px; margin-top:34px; }
   .service-card{
-    background: linear-gradient(160deg, rgba(74,92,255,0.14), rgba(255,106,61,0.06));
-    border:1px solid rgba(255,255,255,0.1);
+    background: linear-gradient(160deg, rgba(74,92,255,0.16), rgba(255,106,61,0.08)), rgba(5,2,15,0.55);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border:1px solid rgba(255,255,255,0.12);
     border-radius:16px;
     padding:28px 22px;
     position:relative;
@@ -187,8 +201,10 @@
   }
   .contact-card{
     display:flex; align-items:center; gap:14px;
-    background: rgba(255,255,255,0.04);
-    border:1px solid rgba(255,255,255,0.12);
+    background: rgba(5,2,15,0.58);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border:1px solid rgba(255,255,255,0.14);
     border-radius:12px; padding:18px 20px;
     text-decoration:none; color:var(--moon);
     transition: all .3s ease;
@@ -360,6 +376,8 @@
 </head>
 <body>
 
+<div class="bg-collage" id="bgCollage"></div>
+<div class="bg-scrim"></div>
 <div class="starfield"></div>
 
 <nav class="tapehead">
@@ -373,9 +391,6 @@
 <!-- ============ HOME ============ -->
 <section id="home" class="page active">
   <div class="hero">
-    <div class="hero-photo"></div>
-    <div class="hero-scrim"></div>
-
     <div class="hero-content">
       <div class="eyebrow-line">Miami · Cosmic Frequency</div>
       <h1 class="neon-title">SWAHA</h1>
@@ -542,6 +557,47 @@
 </section>
 
 <script>
+  // ---------- background photo collage (crossfades as you scroll the home page) ----------
+  const bgCollage = document.getElementById('bgCollage');
+  const bgSequence = [
+    'assets/hero-prayer.jpg',   // master/first photo
+    'assets/dj-tabla.jpg',
+    'assets/temple.jpg',
+    'assets/dj-outdoor.jpg',
+    'assets/jersey-crowd.jpg',
+    'assets/dj-portrait.jpg',
+    'assets/crowd-vibe.jpg'
+  ];
+  const bgLayers = bgSequence.map((src, i) => {
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = '';
+    if(i === 0) img.classList.add('layer-active');
+    bgCollage.appendChild(img);
+    return img;
+  });
+
+  let collageTicking = false;
+  function updateCollage(){
+    collageTicking = false;
+    const homePage = document.getElementById('home');
+    if(!homePage.classList.contains('active')) return;
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const progress = max > 0 ? Math.min(Math.max(window.scrollY / max, 0), 1) : 0;
+    const scaled = progress * (bgLayers.length - 1);
+    const idx = Math.floor(scaled);
+    bgLayers.forEach((img, i) => {
+      const shouldShow = (i === idx) || (i === idx + 1 && scaled - idx > 0.05);
+      img.classList.toggle('layer-active', shouldShow || (idx === bgLayers.length - 1 && i === idx));
+    });
+  }
+  window.addEventListener('scroll', ()=>{
+    if(!collageTicking){
+      collageTicking = true;
+      requestAnimationFrame(updateCollage);
+    }
+  }, { passive:true });
+
   // ---------- tab switching ----------
   const tabs = document.querySelectorAll('.tab-btn');
   const pages = document.querySelectorAll('section.page');
@@ -551,9 +607,12 @@
       pages.forEach(p=>p.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById(btn.dataset.page).classList.add('active');
-      window.scrollTo({top:0, behavior:'smooth'});
+      window.scrollTo({top:0, behavior:'instant'});
+      bgCollage.style.display = (btn.dataset.page === 'home') ? 'block' : 'none';
+      if(btn.dataset.page === 'home') updateCollage();
     });
   });
+  updateCollage();
 
   // ---------- calendar ----------
   const MONTH_NAMES = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
